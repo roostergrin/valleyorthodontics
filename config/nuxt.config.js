@@ -37,6 +37,25 @@ if (googleFonts.length > 0) {
   googleFonts[googleFonts.length - 1] += '&display=swap'
 }
 
+// Nuxt 2 catches errors thrown inside a component's fetch() (the layout,
+// navigation and block-button load forms, posts and global data there) and
+// still renders the page. While generating, turn any server-side fetch() error
+// into a route error so `--fail-on-error` stops the build instead of deploying
+// a page without that data (ticket 102940).
+let generating = false
+const failOnFetchErrors = (renderContext) => {
+  if (!generating || renderContext.nuxt.error) { return }
+  const failed = Object.entries(renderContext.nuxt.fetch || {})
+    .filter(([, state]) => state && state._error)
+  if (failed.length) {
+    const [key, state] = failed[0]
+    renderContext.nuxt.error = {
+      statusCode: 500,
+      message: `fetch() ${key} failed: ${state._error.message || state._error}`
+    }
+  }
+}
+
 export default () => {
   const meta = getHomeMeta()
   return {
@@ -46,6 +65,7 @@ export default () => {
     },
     target: 'static',
     generate: {
+      concurrency: 5,
       // Built entirely from the local data/ mirror. The live WordPress API is
       // deliberately not consulted: it is hosted on the domain this site
       // replaces, so it disappears at cutover.
@@ -64,6 +84,12 @@ export default () => {
       // navigation to /blog still redirects. Anchored so /blog/page/N and
       // /blog/<slug> still generate.
       exclude: [/^\/style-guide/, /^\/blog\/?$/]
+    },
+    hooks: {
+      'generate:before' () {
+        generating = true
+      },
+      'vue-renderer:ssr:context': failOnFetchErrors
     },
     head: siteHead(meta, theme),
     globalName: 'globalContent',

@@ -11,7 +11,7 @@
     "dev": "node scripts/process-logo.js && nuxt --config-file config/nuxt.config.js",
     "build": "node scripts/process-logo.js && nuxt build --config-file config/nuxt.config.js",
     "start": "node scripts/process-logo.js && nuxt --config-file config/nuxt.config.js",
-    "generate": "node scripts/process-logo.js && nuxt generate --config-file config/nuxt.config.js",
+    "generate": "node scripts/process-logo.js && nuxt generate --config-file config/nuxt.config.js --fail-on-error",
     "deploy": "npm run generate",
     "media:collect": "node scripts/migrate-media.js",
     "media:verify": "node scripts/verify-cdn-assets.js",

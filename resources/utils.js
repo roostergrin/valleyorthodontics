@@ -35,7 +35,7 @@ export const getAllPages = async () => {
       ...item.acf
     }))
   } catch (e) {
-    console.error(`ERROR getting pages for dev-mode-component-locations: ${e}`)
+    throw new Error(`ERROR getting pages for dev-mode-component-locations: ${e.message}`)
   }
 }
 
@@ -72,8 +72,9 @@ export const getForms = async () => {
       ...item.acf
     }))
   } catch (e) {
-    console.warn(`Using local form fallback because the forms API is unavailable: ${e}`)
-    return expandCdnTokens(require('../data/forms.json'))
+    // Only reached when data/forms.json is empty or unreadable. Fail the build
+    // instead of deploying every page without its forms (ticket 102940).
+    throw new Error(`No local forms data and the WordPress fallback failed: ${e.message}`)
   }
 }
 
@@ -131,7 +132,10 @@ export const getCustomPosts = async (customPostType, total = 100) => {
     }
     return data
   } catch (e) {
-    console.error(`ERROR getting ${customPostType} posts: ${e}`)
+    // Content comes from data/*.json; this WordPress fallback only runs when the
+    // local data is missing. Fail the build instead of deploying empty listings
+    // (ticket 102940).
+    throw new Error(`No local ${customPostType} data and the WordPress fallback failed: ${e.message}`)
   }
 }
 
@@ -217,6 +221,9 @@ export const setData = async (slug, customPostType = 'pages') => {
     const response = await axios.get(
       `${api}/wp/v2/${customPostType}?slug=${slug}`
     )
+    if (!Array.isArray(response.data) || !response.data.length) {
+      throw new Error('no WordPress item with this slug')
+    }
 
     const data = {
       title: response.data[0].title.rendered,
@@ -225,7 +232,9 @@ export const setData = async (slug, customPostType = 'pages') => {
     }
     return { ...data }
   } catch (e) {
-    console.error(`${slug} page: ${e}`)
+    // Only reached when data/posts.json has no entry for this slug. Fail the
+    // build instead of deploying a blank page (ticket 102940).
+    throw new Error(`${slug} ${customPostType}: no local data and the WordPress fallback failed: ${e.message}`)
   }
 }
 
