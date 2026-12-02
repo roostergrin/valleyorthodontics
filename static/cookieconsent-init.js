@@ -12,7 +12,7 @@
     privacyUrl: '/privacy-policy',     // '' = no link
     side: 'left'               // 'left' (default) or 'right' — use right when a chat widget sits bottom-left
   };
-  var CC_VERSION = '3.1.0';
+  var CC_VERSION = '3.2.1';
   var CDN = 'https://cdn.jsdelivr.net/npm/vanilla-cookieconsent@' + CC_VERSION + '/dist/';
   var COOKIE = 'cc_cookie';
 
@@ -97,6 +97,7 @@
     var gpcNote = GPC ? ' <strong>Your browser\'s Global Privacy Control signal has been honored: analytics and marketing cookies are off.</strong>' : '';
     window.CookieConsent.run({
       mode: 'opt-out',
+      respectGpc: true,
       autoShow: !(GPC && !prior),
       revision: 1,
       cookie: { name: COOKIE, expiresAfterDays: 365 },
