@@ -89,6 +89,12 @@
       opacity: 1
       pointer-events: all
 
+  // Vimeo placeholder from the cookie banner's iframemanager: its CSS resets div[data-service] (all: initial), so restate the slot size.
+  &__youtube[data-service]
+    display: block
+    width: 100%
+    height: 100%
+
   &__video, &__youtube
     z-index: 1
     width: 100%

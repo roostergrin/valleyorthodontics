@@ -18,7 +18,9 @@
           role='group'
           :class="{ 'block-single-video-slider__slide--current': currIndex === i }"
           )
-          iframe.block-single-video-slider__youtube(v-if='slide.type === "iframe"' :src='slide.src', :title='slide.title', frameborder='0', allow='accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share', allowfullscreen)
+          //- Vimeo loads through the cookie banner's iframemanager (static/cookieconsent-init.js) so it follows the visitor's analytics consent.
+          .block-single-video-slider__youtube(v-if='slide.type === "iframe" && vimeoId(slide.src)', data-service='vimeo', :data-id='vimeoId(slide.src)', :data-iframe-title='slide.title')
+          iframe.block-single-video-slider__youtube(v-else-if='slide.type === "iframe"' :src='slide.src', :title='slide.title', frameborder='0', allow='accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share', allowfullscreen)
           .block-single-video-slider__video-container(v-else-if='slide.type === "video"', @click='playVideo(); videoPlaying = !videoPlaying')
             .block-single-video-slider__video-overlay(v-show='!videoActive')
             BaseIcon.block-single-video-slider__video-icon(name='play', v-show='!videoPlaying')

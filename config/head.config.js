@@ -61,7 +61,7 @@ export const siteHead = (meta, theme = {}) => {
     ],
     script: [
       // Cookie consent banner (CookieConsent v3, opt-out) — must load before GTM/gtag
-      { hid: 'cookieconsent', src: '/cookieconsent-init.js?v=1' },
+      { hid: 'cookieconsent', src: '/cookieconsent-init.js?v=2' },
       {
         hid: 'ld-practice',
         type: 'application/ld+json',

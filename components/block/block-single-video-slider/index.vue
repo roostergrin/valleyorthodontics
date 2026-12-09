@@ -30,6 +30,11 @@ export default {
     }
   },
   methods: {
+    // player.vimeo.com/video/ID?params -> "ID?params" for the iframemanager vimeo service; null for other embeds.
+    vimeoId (src) {
+      const m = /^https?:\/\/player\.vimeo\.com\/video\/(\d+.*)$/.exec(src || '')
+      return m ? m[1] : null
+    },
     handleSlide (str) {
       if (str === 'prev') {
         this.currIndex === 0 ? this.currIndex = this.sliderLength : this.currIndex--

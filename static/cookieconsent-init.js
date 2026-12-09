@@ -39,7 +39,92 @@
   var prior = saved();
   gtag('consent', 'default', consentState(prior || (GPC ? ['necessary'] : null)));
 
-  // ---- 2. Load CookieConsent from CDN, then run ----
+  // ---- 2. Consent-gated embeds: iframemanager by the CookieConsent author (https://github.com/orestbida/iframemanager) ----
+  // Markup: <div data-service="youtube" data-id="VIDEO_ID"></div> (services below; data-iframe-* sets iframe attributes).
+  // Each service follows one CookieConsent category: it loads while that category is accepted; while it's refused the
+  // visitor gets a notice with a one-time load button. The library loads only on pages that have such a div.
+  var IM_CDN = 'https://cdn.jsdelivr.net/gh/orestbida/iframemanager@1.3.0/dist/';
+  var EMBEDS = {
+    'apple-podcasts': {
+      category: 'analytics',
+      embedUrl: 'https://embed.podcasts.apple.com/{data-id}',
+      iframe: { allow: 'autoplay *; encrypted-media *; fullscreen *; clipboard-write', frameborder: '0',
+        sandbox: 'allow-forms allow-popups allow-same-origin allow-scripts allow-storage-access-by-user-activation allow-top-navigation-by-user-activation' },
+      languages: { en: { notice: 'This episode plays through Apple Podcasts, which collects usage data.', loadBtn: 'Load player' } }
+    },
+    youtube: {
+      category: 'marketing',
+      embedUrl: 'https://www.youtube-nocookie.com/embed/{data-id}',
+      thumbnailUrl: 'https://i3.ytimg.com/vi/{data-id}/hqdefault.jpg',
+      iframe: { allow: 'accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen;' },
+      languages: { en: { notice: 'This video is hosted by YouTube, which uses cookies for advertising.', loadBtn: 'Load video' } }
+    },
+    vimeo: {
+      category: 'analytics',
+      embedUrl: 'https://player.vimeo.com/video/{data-id}',
+      iframe: { allow: 'fullscreen; picture-in-picture;' },
+      languages: { en: { notice: 'This video is hosted by Vimeo, which collects usage data.', loadBtn: 'Load video' } }
+    }
+  };
+  var EMBED_DIV = 'div[data-service]';
+  var im = null, imLoading = false, ccReady = false;
+  function imConfig () {
+    var services = {};
+    for (var k in EMBEDS) {
+      var e = EMBEDS[k], c = {};
+      for (var p in e) if (p !== 'category') c[p] = e[p];
+      services[k] = c;
+    }
+    return { currLang: 'en', services: services };
+  }
+  // Accept / reject each service from the visitor's CookieConsent choice. Only act on a change: rejectService also
+  // removes players the visitor loaded with the one-time button.
+  function embeds () {
+    var CC = window.CookieConsent;
+    if (!im || !CC || !ccReady) return;
+    var state = im.getState().services;
+    for (var k in EMBEDS) {
+      if (!document.querySelector('div[data-service="' + k + '"]')) continue; // no im_<service> cookie for unused services
+      if (CC.acceptedCategory(EMBEDS[k].category)) { if (!state.get(k)) im.acceptService(k); }
+      else if (state.get(k)) im.rejectService(k);
+    }
+  }
+  function loadEmbeds () {
+    if (im || imLoading || !document.querySelector(EMBED_DIV)) return;
+    imLoading = true;
+    css(IM_CDN + 'iframemanager.css');
+    var s = document.createElement('script');
+    s.src = IM_CDN + 'iframemanager.js'; s.async = true;
+    s.onload = function () { im = window.iframemanager(); im.run(imConfig()); embeds(); };
+    document.head.appendChild(s);
+  }
+  // Embed divs added after load (SPA route changes): load the library, or rescan the page.
+  function watchEmbeds () {
+    if (!window.MutationObserver || !document.body) return;
+    var queued = false;
+    new MutationObserver(function (muts) {
+      if (queued) return;
+      for (var i = 0; i < muts.length; i++) {
+        var n = muts[i].addedNodes;
+        for (var j = 0; j < n.length; j++) {
+          var el = n[j];
+          if (el.nodeType !== 1) continue;
+          var div = el.matches(EMBED_DIV) ? el : el.querySelector(EMBED_DIV);
+          if (div && !div.hasAttribute('data-index')) {
+            queued = true;
+            setTimeout(function () {
+              queued = false;
+              if (!im) { loadEmbeds(); return; }
+              im.reset(true); im.run(imConfig()); embeds();
+            }, 0);
+            return;
+          }
+        }
+      }
+    }).observe(document.body, { childList: true, subtree: true });
+  }
+
+  // ---- 3. Load CookieConsent from CDN, then run ----
   function css (href) {
     var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = href; document.head.appendChild(l);
   }
@@ -53,7 +138,9 @@
       '#cc-main .cm__title{font-size:1.05em}' +
       '#rg-cc-settings{position:fixed;' + SITE.side + ':14px;bottom:14px;z-index:2147482999;width:40px;height:40px;border-radius:50%;border:0;cursor:pointer;' +
       'background:' + SITE.primary + ';color:' + SITE.primaryText + ';box-shadow:0 2px 10px rgba(0,0,0,.25);display:none;align-items:center;justify-content:center;padding:0}' +
-      '#rg-cc-settings svg{width:22px;height:22px}#rg-cc-settings:focus-visible{outline:3px solid ' + SITE.primaryHover + ';outline-offset:2px}' +
+      '#rg-cc-settings,#rg-cc-settings:hover,#rg-cc-settings:focus,#rg-cc-settings:active{transition:none!important;transform:none!important;margin:0!important;top:auto!important;line-height:0!important;min-width:0!important;min-height:0!important;box-sizing:border-box!important}' +
+      '#rg-cc-settings svg{width:22px;height:22px;pointer-events:none}#rg-cc-settings:focus-visible{outline:3px solid ' + SITE.primaryHover + ';outline-offset:2px}' +
+      'div[data-service]{--im-btn-bg:' + SITE.primary + ';--im-btn-hover-bg:' + SITE.primaryHover + ';--im-btn-color:' + SITE.primaryText + '}' +
       'body.rg-cc-ready #rg-cc-settings{display:flex}@media print{#rg-cc-settings{display:none!important}}';
     document.head.appendChild(s);
   }
@@ -71,18 +158,21 @@
     gtag('consent', 'update', consentState([
       CC.acceptedCategory('analytics') ? 'analytics' : '', CC.acceptedCategory('marketing') ? 'marketing' : ''
     ]));
+    embeds();
   }
   // Show the cookie-settings button; if a chat / accessibility widget covers it, nudge it upward.
   function place () {
     var b = document.getElementById('rg-cc-settings');
     if (!b || getComputedStyle(b).display === 'none') return;
-    var bottom = 14; b.style.bottom = bottom + 'px';
+    var bottom = 14; b.style.bottom = bottom + 'px'; b.style.zIndex = '';
     for (var i = 0; i < 8; i++) {
       var r = b.getBoundingClientRect();
       var el = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
       if (!el || el === b || b.contains(el)) return;
       bottom += 56; b.style.bottom = bottom + 'px';
     }
+    // No clear spot found (theme stacking quirk): go back to the corner on the top layer, just below the banner.
+    b.style.bottom = '14px'; b.style.zIndex = '2147483646';
   }
   var placeTimer, readyDone = false;
   function ready () {
@@ -169,11 +259,14 @@
       // GPC visitor with no saved choice: record an opt-out (necessary only) without showing the banner.
       if (GPC && !CC.validConsent()) CC.acceptCategory([]);
       if (CC.validConsent()) ready();
+      ccReady = true; embeds();
     });
   }
   function boot () {
-    if (window.__rgCookieConsent) return; window.__rgCookieConsent = true;
+    // Build stamp read by the cookie scanner (banner_outdated): template version + this site's config.
+    if (window.__rgCookieConsent) return; window.__rgCookieConsent = { version: 'a10d0c282e', config: 'bc1f6fa19b' };
     css(CDN + 'cookieconsent.css'); theme(); settingsButton();
+    loadEmbeds(); watchEmbeds();
     var s = document.createElement('script');
     s.src = CDN + 'cookieconsent.umd.js'; s.async = true; s.onload = run;
     document.head.appendChild(s);
