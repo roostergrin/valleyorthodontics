@@ -1,7 +1,7 @@
 <template src='./default.pug' lang='pug'></template>
 
 <script>
-import { getCustomPosts, getForms, setJSONData, getThemeJSON } from '~/resources/utils'
+import { getCustomPosts, getForms, setJSONData, getThemeJSON, summarizePosts } from '~/resources/utils'
 import { buildGradientCss, normalizeGradient } from '~/resources/gradients'
 import DevModeBanner from '~/components/dev-mode/dev-mode-banner'
 import Popup from '~/components/popup'
@@ -91,7 +91,8 @@ export default {
   },
   async fetch () {
     this.forms = await getForms()
-    this.posts = await getCustomPosts('posts', 2)
+    // Summaries only: this lands in every page's state.js/payload.js.
+    this.posts = summarizePosts(await getCustomPosts('posts', 2))
     this.global = await setJSONData('global', 'globalData')
     const theme = await getThemeJSON()
     const themePresets = this.getThemePresets(theme)

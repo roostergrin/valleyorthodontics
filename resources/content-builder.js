@@ -1,11 +1,15 @@
-import pagesJSON from '~/data/pages.json'
 import router from '~/router'
+import { loadLocalData } from '~/resources/local-data'
 
 export const contentDraftStorageKey = 'rg-content-drafts-v1'
 export const contentDraftStorageVersion = 'content-drafts-data-1'
 
 const clone = value => JSON.parse(JSON.stringify(value))
 
+// The content builder only runs in dev (customizationEnabled). In the production
+// client bundle pages.json is deliberately absent (see resources/local-data.js),
+// so the catalog is empty there and every lookup below returns nothing.
+const pagesJSON = loadLocalData('pages') || {}
 const pageData = pagesJSON.pages || pagesJSON
 
 const normalizeKey = value => String(value || '').trim().toLowerCase()

@@ -11,8 +11,8 @@
     justify-content: center
     cursor: pointer
     width: fit-content
-    @include button-primary(var(--section-btn-background, var(--block-btn-bg, var(--accent))), var(--section-btn-text, var(--block-btn-text, #ffffff)), var(--section-btn-hover-background, rgba($white, 0.6)), var(--section-btn-hover-text, #{$black}))
-    color: var(--section-btn-text, var(--block-btn-text, #ffffff))
+    @include button-primary(var(--section-btn-background, var(--block-btn-bg, var(--accent))), var(--section-btn-text, var(--block-btn-text, #{$black})), var(--section-btn-hover-background, rgba($white, 0.6)), var(--section-btn-hover-text, #{$black}))
+    color: var(--section-btn-text, var(--block-btn-text, #{$black}))
 
     &--secondary
       @include button-secondary(var(--section-btn-background, var(--block-btn-bg, var(--primary))), var(--section-btn-text, var(--block-btn-text, #ffffff)), var(--section-btn-hover-background, var(--primary)), var(--section-btn-hover-text, rgba(var(--bg-1-rgb), 1)))

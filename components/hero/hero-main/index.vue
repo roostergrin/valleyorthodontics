@@ -35,6 +35,39 @@ export default {
     webpSrc () {
       return this.props.image.webp || null
     },
+    // On a portrait phone the hero shows a full-height, horizontally centered
+    // slice of a 3:2 landscape image, so most of a 1920x1280 download was cropped
+    // away (the hero image is the LCP element on most pages). ImageKit can cut that
+    // same slice server-side: a chained transform crops the existing transform's
+    // output to 3:4 around its center. The crop has the image's full height and is
+    // wider than the hero on any viewport the media query matches (13:24, with the
+    // hero 70-100vh tall), so object-fit: cover frames it exactly as before.
+    // Only for ImageKit URLs framed at the default center; anything positioned
+    // elsewhere keeps the original file.
+    mobileSrcset () {
+      const image = this.props.image || {}
+      const source = image.webp || image.src || ''
+      const match = source.match(/^(https:\/\/ik\.imagekit\.io\/[^/]+\/)tr:([^/]+)\/(.+)$/)
+      if (!match) {
+        return null
+      }
+      const position = String(image.objectPosition || '').trim()
+      if (image.mobileObjectPosition || this.hasHeaderOffset || (position && !/^(center|50%)( (center|50%))?$/.test(position))) {
+        return null
+      }
+      const params = match[2].split(',')
+      const width = Number((params.find(param => /^w-\d+$/.test(param)) || '').slice(2))
+      const height = Number((params.find(param => /^h-\d+$/.test(param)) || '').slice(2))
+      if (!width || !height || width <= height) {
+        return null
+      }
+      const base = params.filter(param => !/^(f|q)-/.test(param)).join(',')
+      const fullHeightWidth = Math.round(height * 3 / 4)
+      return [480, 720, 960]
+        .filter(cropWidth => cropWidth <= fullHeightWidth)
+        .map(cropWidth => `${match[1]}tr:${base}:w-${cropWidth},h-${Math.round(cropWidth * 4 / 3)},f-webp,q-auto/${match[3]} ${cropWidth}w`)
+        .join(', ') || null
+    },
     routeSlug () {
       return this.$route.path.replace(/^\/|\/$/g, '')
     },
@@ -79,7 +112,6 @@ export default {
       if (!this.$store.state.siteLoaded) {
         this.$store.dispatch('VIEW_SITE', true)
       }
-      this.handleAnimation()
     }
   },
   methods: {
@@ -197,49 +229,6 @@ export default {
       this.mediaReady = true
       if (!this.$store.state.siteLoaded) {
         this.$store.dispatch('VIEW_SITE', true)
-      }
-      this.handleAnimation()
-    },
-    handleAnimation (delay) {
-      this.$CustomEase.create('customEaseOut', '0.23, 1, 0.32, 1')
-      const tl = this.$gsap.timeline()
-      const heroTitle = this.$refs.heroTitle
-      const heroText = this.$refs.heroText
-      const heroBtn = this.$refs.heroBtn
-
-      /* eslint-disable */
-      const titleSplit = new this.$SplitText(heroTitle, { type: 'lines' })
-
-      tl.from(titleSplit.lines, {
-        y: '32',
-        opacity: 0,
-        duration: 1.25,
-        stagger: 0.115,
-        delay: 0.25,
-        ease: 'customEaseOut'
-      })
-      if (heroText) {
-        tl.from(heroText, {
-          y: '24',
-          opacity: 0,
-          duration: 1,
-          ease: 'customEaseOut'
-        }, '<+=0.175')
-      }
-      if (heroBtn) {
-        tl.from('.hero-main__cta', {
-          y: '24',
-          opacity: 0,
-          duration: 1,
-          ease: 'customEaseOut'
-        }, '<+=0.175')
-      }
-      if (this.$route.path === '/') {
-        tl.from('.hero-main__down', {
-          opacity: 0,
-          duration: 0.6,
-          ease: 'ease'
-        })
       }
     }
   }

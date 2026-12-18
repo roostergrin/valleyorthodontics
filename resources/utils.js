@@ -1,6 +1,7 @@
 import axios from 'axios'
 import { api, url } from './api'
 import { expandCdnTokens } from './cdn'
+import { loadLocalData } from './local-data'
 
 export const getAllPages = async () => {
   try {
@@ -46,7 +47,7 @@ export const getAllPages = async () => {
 // fetches forms on every route, which meant one dead request per generated page.
 export const getForms = async () => {
   try {
-    const local = expandCdnTokens(require('../data/forms.json'))
+    const local = expandCdnTokens(loadLocalData('forms'))
     if (Array.isArray(local) ? local.length : Object.keys(local).length) {
       return local
     }
@@ -85,7 +86,10 @@ export const getCustomPosts = async (customPostType, total = 100) => {
   // locally in the shape the listing + BlockPost components expect.
   if (customPostType === 'posts') {
     try {
-      return expandCdnTokens(require('../data/posts.json'))
+      const local = loadLocalData('posts')
+      if (local) {
+        return expandCdnTokens(local)
+      }
     } catch (e) {
       console.warn(`Falling back to live posts API; local data/posts.json unavailable: ${e}`)
     }
@@ -139,15 +143,57 @@ export const getCustomPosts = async (customPostType, total = 100) => {
   }
 }
 
+// The blog listing (components/block/block-repeater-post) is the only reader of
+// the store's posts, and it needs a post's slug, title, excerpt and thumbnail.
+// The full posts — every paragraph of every post, twice over (posts and
+// postsPerPage) — went into the Vuex state, so each page's state.js and
+// payload.js carried the whole blog (~190KB each) on every route. Post bodies
+// still come from data/posts.json on the post pages themselves (setData).
+export const summarizePosts = (data) => {
+  if (!data || !Array.isArray(data.posts)) {
+    return data
+  }
+  const summarize = (item) => {
+    const post = item.post || {}
+    const blogPost = post.blog_post || {}
+    return {
+      ...item,
+      post: {
+        title: post.title,
+        slug: post.slug,
+        blog_post: {
+          title: blogPost.title,
+          date: blogPost.date,
+          excerpt: blogPost.excerpt,
+          thumbnail_image: blogPost.thumbnail_image
+        }
+      }
+    }
+  }
+  const postsPerPage = {}
+  Object.keys(data.postsPerPage || {}).forEach((page) => {
+    postsPerPage[page] = data.postsPerPage[page].map(summarize)
+  })
+  return {
+    ...data,
+    posts: data.posts.map(summarize),
+    postsPerPage
+  }
+}
+
 export const getThemeJSON = () => {
-  return expandCdnTokens(require('../data/theme.json'))
+  return expandCdnTokens(loadLocalData('theme'))
 }
 
 export const setJSONData = (slug, customPostType = 'pages') => {
   try {
     slug = slug.toLowerCase()
-    // Using require ensures data is included at build time for static generation
-    const jsonData = require(`../data/${customPostType}.json`)
+    // Read at build time for static generation; see resources/local-data.js for
+    // why pages/posts are absent from the production client bundle.
+    const jsonData = loadLocalData(customPostType)
+    if (!jsonData) {
+      return {}
+    }
     if (slug === 'global') {
       return expandCdnTokens(jsonData)
     }
@@ -198,7 +244,7 @@ export const setData = async (slug, customPostType = 'pages') => {
   // static build doesn't depend on the (empty) live ACF for posts.
   if (customPostType === 'posts') {
     try {
-      const local = expandCdnTokens(require('../data/posts.json'))
+      const local = expandCdnTokens(loadLocalData('posts') || {})
       const item = (local.posts || []).find(p => p.slug === slug)
       if (item) {
         // `date`/`modified` are the WordPress ISO 8601 timestamps and are kept

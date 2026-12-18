@@ -262,14 +262,30 @@
       ccReady = true; embeds();
     });
   }
+  var booted = false;
   function boot () {
-    // Build stamp read by the cookie scanner (banner_outdated): template version + this site's config.
-    if (window.__rgCookieConsent) return; window.__rgCookieConsent = { version: 'a10d0c282e', config: 'bc1f6fa19b' };
+    if (booted) return; booted = true;
     css(CDN + 'cookieconsent.css'); theme(); settingsButton();
     loadEmbeds(); watchEmbeds();
     var s = document.createElement('script');
     s.src = CDN + 'cookieconsent.umd.js'; s.async = true; s.onload = run;
     document.head.appendChild(s);
   }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
+  // Build stamp read by the cookie scanner (banner_outdated): template version + this site's config.
+  // Set immediately, so it is present even before the banner itself loads.
+  if (window.__rgCookieConsent) return; window.__rgCookieConsent = { version: 'a10d0c282e', config: 'bc1f6fa19b' };
+  // The banner UI (its CSS from jsDelivr, the library, embed gating) loads after the page has painted.
+  // Consent defaults above are already set synchronously, which is what GTM depends on. Booting at
+  // DOMContentLoaded put a third-party stylesheet in the first-paint path on every page, which cost
+  // ~0.5-1s of FCP/LCP on a throttled mobile connection. A visitor's first interaction boots it at once.
+  function scheduleBoot () {
+    var events = ['pointerdown', 'keydown', 'touchstart', 'scroll'];
+    function go () {
+      for (var i = 0; i < events.length; i++) window.removeEventListener(events[i], go);
+      boot();
+    }
+    for (var i = 0; i < events.length; i++) window.addEventListener(events[i], go, { once: true, passive: true });
+    if (window.requestIdleCallback) window.requestIdleCallback(go, { timeout: 2000 }); else setTimeout(go, 1000);
+  }
+  if (document.readyState === 'complete') scheduleBoot(); else window.addEventListener('load', scheduleBoot);
 })();

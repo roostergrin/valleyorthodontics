@@ -1,6 +1,43 @@
+import fs from 'fs'
+import path from 'path'
 import { url } from '../resources/api'
 import { buildPracticeSchema, buildWebSiteSchema } from '../resources/structured-data'
+import { buildGradientCss, normalizeGradient } from '../resources/gradients'
 import globalData from '../data/globalData.json'
+
+// The theme's colors and fonts are CSS custom properties that layouts/default.vue
+// sets on <html> in mounted(). Until hydration finished, every var(--primary),
+// var(--font) and so on was undefined, which is why the page sat behind an opaque
+// full-screen loader — and that loader held LCP back until the JavaScript had run.
+// Baking the same values into the static <head> lets the page paint styled
+// immediately; updateGlobalStyles() still runs and overrides them at runtime.
+// Mirrors updateGlobalStyles()/getThemeColorValue() in layouts/default.vue.
+const buildThemeRootCss = (theme = {}) => {
+  const preset = theme.default || {}
+  const declarations = []
+
+  ;(preset.colors || []).forEach(({ label, color, gradient }) => {
+    const normalized = normalizeGradient(gradient, color)
+    const value = normalized.enabled
+      ? buildGradientCss(normalized)
+      : `rgba(${color.red}, ${color.green}, ${color.blue}, ${color.alpha})`
+    declarations.push(`--${label}:${value}`, `--${label}-rgb:${color.red}, ${color.green}, ${color.blue}`)
+  })
+  ;(preset.typography || []).forEach(({ label, font }) => {
+    declarations.push(`--${label}:${font}`)
+  })
+
+  return declarations.length ? `:root{${declarations.join(';')}}` : ''
+}
+
+// Inlined rather than referenced with <script src>: it has to run synchronously
+// before GTM (it sets the Consent Mode defaults), so as an external file it was
+// the page's only render-blocking request. static/cookieconsent-init.js stays the
+// single source of truth; it is read at build time.
+const cookieConsentScript = fs.readFileSync(
+  path.join(process.cwd(), 'static', 'cookieconsent-init.js'),
+  'utf8'
+)
 
 // The site's two GTM containers, matching the live site. Everything else —
 // GA4 (G-TV4GGB5LJQ) and Google Ads (AW-16625950169) — is configured inside
@@ -12,7 +49,7 @@ const GTM_IDS = ['GTM-KDN4NRNP', 'GTM-T3RF7MX6']
 const practiceSchema = buildPracticeSchema(globalData)
 const webSiteSchema = buildWebSiteSchema(globalData)
 
-export const siteHead = (meta, theme = {}) => {
+export const siteHead = (meta, theme = {}, { googleFonts = true, preloadFonts = [] } = {}) => {
   // Themeable, but defaults to the same-origin copy so a cold CDN cache or a
   // theme with no favicon still resolves.
   const faviconUrl = theme?.default?.favicon_url || '/favicon-32x32.png'
@@ -55,13 +92,15 @@ export const siteHead = (meta, theme = {}) => {
       { rel: 'icon', type: 'image/png', sizes: '32x32', href: faviconUrl },
       { rel: 'icon', type: 'image/png', sizes: '192x192', href: '/favicon-192x192.png' },
       { rel: 'apple-touch-icon', sizes: '180x180', href: '/apple-touch-icon.png' },
-      { rel: 'preconnect', href: 'https://fonts.googleapis.com' },
-      { rel: 'preconnect', href: 'https://fonts.gstatic.com', crossorigin: 'anonymous' },
+      ...preloadFonts.map(href => ({ rel: 'preload', as: 'font', type: 'font/woff2', href, crossorigin: 'anonymous' })),
+      // Only while a theme font still comes from Google (see scripts/fetch-fonts.js).
+      googleFonts && { rel: 'preconnect', href: 'https://fonts.googleapis.com' },
+      googleFonts && { rel: 'preconnect', href: 'https://fonts.gstatic.com', crossorigin: 'anonymous' },
       { hid: 'canonical', rel: 'canonical', href: url }
-    ],
+    ].filter(Boolean),
     script: [
-      // Cookie consent banner (CookieConsent v3, opt-out) — must load before GTM/gtag
-      { hid: 'cookieconsent', src: '/cookieconsent-init.js?v=2' },
+      // Cookie consent banner (CookieConsent v3, opt-out) — must run before GTM/gtag
+      { hid: 'cookieconsent', innerHTML: cookieConsentScript },
       {
         hid: 'ld-practice',
         type: 'application/ld+json',
@@ -83,19 +122,41 @@ export const siteHead = (meta, theme = {}) => {
       // wrong account; it is gone rather than corrected because the containers
       // own GA4 now.
       {
+        // Started at the window load event rather than while the <head> parses.
+        // The two containers pull in ~650KB of Google scripts (gtm.js twice, then
+        // gtag.js for GA4 and for Google Ads), which on a phone downloaded and ran
+        // at the same time as the hero image — the page's LCP element. After load
+        // they no longer compete with it. dataLayer and the Consent Mode defaults
+        // (cookieconsent above) are still set up front, and anything pushed before
+        // GTM arrives is processed in order once it does. The trade-off: a visit
+        // that ends before the page finishes loading is not recorded.
         hid: 'gtm',
         type: 'text/javascript',
         innerHTML: `
-          ${GTM_IDS.map(id => `
-          (function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
-          new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
-          j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
-          'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
-          })(window,document,'script','dataLayer','${id}');`).join('')}
+          window.dataLayer = window.dataLayer || [];
+          (function () {
+            var started = false;
+            function startGtm () {
+              if (started) { return; }
+              started = true;
+              ${GTM_IDS.map(id => `
+              (function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+              new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+              j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+              'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+              })(window,document,'script','dataLayer','${id}');`).join('')}
+            }
+            if (document.readyState === 'complete') { startGtm(); } else { window.addEventListener('load', startGtm); }
+          })();
         `
       }
     ],
+    style: [
+      { hid: 'theme-vars', innerHTML: buildThemeRootCss(theme) }
+    ],
     __dangerouslyDisableSanitizersByTagID: {
+      cookieconsent: ['innerHTML'],
+      'theme-vars': ['innerHTML'],
       gtm: ['innerHTML'],
       'ld-practice': ['innerHTML'],
       'ld-website': ['innerHTML']

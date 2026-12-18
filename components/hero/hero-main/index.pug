@@ -2,6 +2,9 @@
   .hero-main__overlay
   .hero-main__image-container(v-if='props.media_type === "image"')
     picture.hero-main__picture(ref='image')
+      //- Portrait phones: a portrait crop instead of the full 1920px landscape file
+      //- (see mobileSrcset). Must come first — the first matching <source> wins.
+      source(v-if='mobileSrcset', media='(max-width: 767px) and (max-aspect-ratio: 13/24)', :srcset='mobileSrcset', sizes='75vh', type='image/webp')
       source(v-if='webpSrc', :srcset='webpSrc', type='image/webp')
       img.hero-main__image(:src='imgSrc', :alt='props.image.alt', :style='imageStyles' :aria-hidden='props.image.alt ? "false" : "true"' loading='eager' fetchpriority='high' decoding='async')
   .hero-main__video(v-else-if='props.media_type === "video"')

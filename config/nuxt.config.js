@@ -26,11 +26,30 @@ const getHomeMeta = () => {
 // Extract Google Fonts from theme.json typography
 const systemFonts = ['helvetica', 'arial', 'sans-serif', 'serif', 'monospace', 'georgia']
 const typography = (theme.default && theme.default.typography) || []
+// Families self-hosted by scripts/fetch-fonts.js (static/fonts + styles/static/
+// fonts.css). Those are served from this origin; only a family missing from the
+// manifest — e.g. right after a theme font change — still goes to Google Fonts.
+const fontManifestFile = path.join(process.cwd(), 'static', 'fonts', 'manifest.json')
+const selfHostedFonts = fs.existsSync(fontManifestFile)
+  ? JSON.parse(fs.readFileSync(fontManifestFile, 'utf8')).families.map(font => font.toLowerCase())
+  : []
 const googleFonts = typography
   .flatMap(entry => (entry.font.match(/'([^']+)'/g) || []))
   .map(font => font.replace(/'/g, ''))
   .filter(font => !systemFonts.includes(font.toLowerCase()))
+  .filter(font => !selfHostedFonts.includes(font.toLowerCase()))
   .map(font => `${font.replace(/\s+/g, '+')}:400,600,700`)
+
+// The heading font's latin file is preloaded: the hero heading can be the LCP
+// element, and with font-display: swap it would otherwise repaint (and re-time
+// LCP) when the font arrives. Only the one file — preloading every font competes
+// with the hero image for bandwidth.
+const fontSlug = font => font.toLowerCase().replace(/[^a-z0-9]+/g, '-')
+const titleFont = ((typography.find(entry => entry.label === 'font-title') || {}).font || '')
+  .match(/'([^']+)'/)
+const preloadFonts = titleFont && selfHostedFonts.includes(titleFont[1].toLowerCase())
+  ? [`/fonts/${fontSlug(titleFont[1])}-latin.woff2`]
+  : []
 
 // Add display=swap to last font for better loading performance
 if (googleFonts.length > 0) {
@@ -64,6 +83,18 @@ export default () => {
       host: '0.0.0.0'
     },
     target: 'static',
+    // Modern browsers get a separate ES2017+ build (<script type="module">)
+    // without the core-js polyfills and transpiled syntax; older ones still get
+    // the legacy bundle via nomodule.
+    modern: 'client',
+    render: {
+      // Nuxt put a <link rel="preload"> for every script and the route payload at
+      // the top of <head>. The scripts are deferred at the end of <body> anyway,
+      // so the hints only moved ~400KB of JavaScript ahead of the hero image and
+      // the first paint on a slow connection. Also drops the per-route
+      // prefetch hints; <nuxt-link> still prefetches pages in view when idle.
+      resourceHints: false
+    },
     generate: {
       concurrency: 5,
       // Built entirely from the local data/ mirror. The live WordPress API is
@@ -89,9 +120,20 @@ export default () => {
       'generate:before' () {
         generating = true
       },
-      'vue-renderer:ssr:context': failOnFetchErrors
+      'vue-renderer:ssr:context': failOnFetchErrors,
+      // Nuxt's scripts are deferred and only hydrate a page that is already fully
+      // rendered in the HTML, but Chrome still fetches module scripts (and the
+      // route's state/payload) at High priority — alongside, and competing with,
+      // the hero image and fonts on a slow connection. fetchpriority="low" lets the
+      // LCP image and the fonts go first; the scripts still start straight away.
+      'generate:page' (page) {
+        page.html = page.html.replace(
+          /<script(?![^>]*fetchpriority)([^>]*\ssrc="\/_nuxt\/[^"]+"[^>]*)>/g,
+          '<script fetchpriority="low"$1>'
+        )
+      }
     },
-    head: siteHead(meta, theme),
+    head: siteHead(meta, theme, { googleFonts: googleFonts.length > 0, preloadFonts }),
     globalName: 'globalContent',
     loading: { color: '#fff' },
     components: {
@@ -137,6 +179,7 @@ export default () => {
     robots: setRobots,
     sitemap: siteMap,
     css: [
+      ...(selfHostedFonts.length > 0 ? ['~/styles/static/fonts.css'] : []),
       { src: '~/styles/static/normalize.sass', lang: 'sass' },
       { src: '~/styles/index.sass', lang: 'sass' }
     ],

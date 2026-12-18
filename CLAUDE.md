@@ -45,7 +45,14 @@ Static page keys (`Home`, `About`, `Get Started`, `Treatments`, `Contact`, `FAQ`
 ### Global data & theming
 
 - `layouts/default.vue` `fetch()`s forms, posts, global data, and theme, then dispatches them into the Vuex store (`store/`). `data/globalData.json` holds company name, phone, nav, footer, CTA, popup, and typography.
-- **Theming is runtime CSS variables, not Sass vars.** `default.vue`'s `updateGlobalStyles()` reads `theme.json` colors and sets `--<label>` / `--<label>-rgb` custom properties on `:root`. Google Fonts are auto-extracted from `theme.json` typography in `nuxt.config.js`. Editing colors = edit `data/theme.json` (see `.cursor/rules/theme-json.mdc` for the palette-overhaul prompt: all colors unique, no pure white, WCAG AA contrast).
+- **Theming is CSS variables, not Sass vars.** `config/head.config.js` bakes `theme.json`'s default colors/typography into a `:root` `<style>` in the static HTML, and `default.vue`'s `updateGlobalStyles()` sets the same `--<label>` / `--<label>-rgb` properties again at runtime. Editing colors = edit `data/theme.json` (see `.cursor/rules/theme-json.mdc` for the palette-overhaul prompt: all colors unique, no pure white, WCAG AA contrast).
+- **Fonts are self-hosted.** `node scripts/fetch-fonts.js` downloads the `theme.json` typography families into `static/fonts/` and writes `styles/static/fonts.css` + `static/fonts/manifest.json` (commit all three). Re-run it after changing theme fonts; until then, any family missing from the manifest falls back to Google Fonts via `nuxt-webfontloader`.
+
+### Performance constraints (keep these when editing)
+
+- `data/pages.json` / `posts.json` are server-only in production (`resources/local-data.js`); never `require`/`import` them from code that must run in the browser — pages get their data from Nuxt's per-route `payload.js`.
+- No full-page loader/overlay and no JS-gated hiding of above-the-fold content: the hero entrance is CSS (`hero-main/index.sass`), so the hero image/heading can paint before hydration (LCP).
+- GTM starts at window `load` (`config/head.config.js`); the cookie banner UI boots after load, but its Consent Mode defaults stay synchronous and before GTM.
 - Responsive breakpoints are tracked in the store via window-width dispatches in `default.vue` (`IS_PHONE_LG`, `IS_TABLET`, etc.) rather than purely in CSS.
 
 ### Dev mode
